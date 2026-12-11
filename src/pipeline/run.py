@@ -11,6 +11,7 @@ from src.blueprint.run import main as generate_slide_content
 from src.blueprint.structured_output import LessonBlueprint
 from src.pipeline.audio_generator.run import generate_audios, build_instructions
 from src.pipeline.renderer.run import render_video
+from src.pipeline.subtitle_generator.run import generate_subtitles
 from src.pipeline.image_generator.run import generate_images
 from src.pipeline.image_generator.visual_style import generate_visual_style, VisualStyle
 from src.pipeline.slide_layout.models import SlideImagePrompt, SlideLayout
@@ -189,6 +190,27 @@ async def run_pipeline(
         len(audio_paths),
     )
 
+
+    # Stage 6.5: generate subtitles (STT + correction)
+    logger.info("=== Stage 6.5: Subtitle Generation ===")
+    if cache.exists("stage_6_5_subtitles"):
+        logger.info("CACHE HIT: stage_6_5_subtitles")
+        subtitle_paths = cache.load("stage_6_5_subtitles")
+    else:
+        subtitle_dir = os.path.join(output_dir, "subtitle")
+        subtitle_paths = generate_subtitles(
+            slides=[s.model_dump() for s in blueprint.slides],
+            audio_paths=audio_paths,
+            output_dir=subtitle_dir,
+            model=model,
+        )
+        cache.save("stage_6_5_subtitles", subtitle_paths)
+    logger.info(
+        "Subtitle generation complete: %d/%d succeeded",
+        sum(1 for p in subtitle_paths if p),
+        len(subtitle_paths),
+    )
+
     # Stage 7: embed images + audio, render video via Playwright
     logger.info("=== Stage 7: Render Video (images + audio + Playwright) ===")
     if cache.exists("stage_7_rendered_video"):
@@ -201,6 +223,7 @@ async def run_pipeline(
             audio_paths=audio_paths,
             audio_durations=audio_durations,
             output_dir=output_dir,
+            subtitle_paths=subtitle_paths,
         )
         cache.save("stage_7_rendered_video", render_result)
     html_paths = render_result["slide_html_paths"]
@@ -229,6 +252,7 @@ async def run_pipeline(
         "image_paths": image_paths,
         "audio_paths": audio_paths,
         "audio_durations": audio_durations,
+        "subtitle_paths": subtitle_paths,
         "html_paths": html_paths,
         "player_path": player_path,
         "final_video_path": final_video_path,

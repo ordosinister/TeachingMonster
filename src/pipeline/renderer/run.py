@@ -31,19 +31,72 @@ _PLAYER_TEMPLATE = """
   }
   .slide.active { opacity: 1; z-index: 10; }
   .slide > div { width: 100%; height: 100%; }
+  #subtitle-overlay {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    pointer-events: none;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.75);
+    padding: 24px 40px;
+  }
+  .subtitle-text {
+    display: inline-block;
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    font-size: 36px;
+    color: #fff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.9);
+    padding: 8px 16px;
+    line-height: 1.5;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
 </style>
 </head>
 <body>
 <div id="stage">
 {{SLIDES_HTML}}
 </div>
+<div id="subtitle-overlay">
+  <div class="subtitle-text"></div>
+</div>
 <script>
 const durations = {{DURATIONS_JS}};
+const allSubtitles = {{SUBTITLES_JS}};
 let current = 0;
 const slides = document.querySelectorAll('.slide');
+const subtitleText = document.querySelector('.subtitle-text');
+let subtitleTimers = [];
+
+function clearSubtitleTimers() {
+  subtitleTimers.forEach(t => clearTimeout(t));
+  subtitleTimers = [];
+}
+
+function updateSubtitle(slideIndex) {
+  clearSubtitleTimers();
+  if (!subtitleText) return;
+  subtitleText.textContent = "";
+  subtitleText.style.opacity = "0";
+
+  const segments = allSubtitles[slideIndex] || [];
+  segments.forEach(seg => {
+    subtitleTimers.push(setTimeout(() => {
+      subtitleText.textContent = seg.text;
+      subtitleText.style.opacity = "1";
+    }, seg.start * 1000));
+
+    subtitleTimers.push(setTimeout(() => {
+      subtitleText.style.opacity = "0";
+    }, seg.end * 1000));
+  });
+}
 
 function show(idx) {
   slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+  updateSubtitle(idx);
 }
 
 function next() {
@@ -59,7 +112,6 @@ setTimeout(next, durations[0] * 1000);
 </body>
 </html>
 """
-
 _PLACEHOLDER_RE = re.compile(
     r"""<div[^>]*\bstyle=(?:"[^"]*?border:\s*\d+px\s+dashed[^"]*"|'[^']*?border:\s*\d+px\s+dashed[^']*')[^>]*>.*?</div>""",
     re.DOTALL | re.IGNORECASE,
@@ -135,12 +187,40 @@ def _build_slide_divs(layouts, image_paths, output_dir):
         div_html = f'  <div class="slide{active}">\n{slide_body}\n  </div>'
         divs.append(div_html)
     return "\n".join(divs)
-def _build_player_html(slide_divs_html, durations, output_path):
-    """Build player HTML with auto-advancing slides."""
+
+def _collect_subtitles(image_files, subtitle_dir, subtitle_paths=None):
+    """Collect subtitle data for all slides."""
+    subtitles = []
+    for idx, _ in enumerate(image_files):
+        if subtitle_paths and idx < len(subtitle_paths) and subtitle_paths[idx]:
+            sp = subtitle_paths[idx]
+            if os.path.isfile(sp):
+                try:
+                    with open(sp, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    segments = data.get("segments", [])
+                    slide_subs = []
+                    for seg in segments:
+                        slide_subs.append({
+                            "text": seg.get("corrected_text", seg.get("text", "")),
+                            "start": seg.get("start_time", 0),
+                            "end": seg.get("end_time", 0),
+                        })
+                    subtitles.append(slide_subs)
+                    continue
+                except Exception:
+                    pass
+        subtitles.append([])
+    return subtitles
+
+def _build_player_html(slide_divs_html, durations, subtitles, output_path):
+    """Build player HTML with auto-advancing slides and subtitle overlay."""
     durations_js = json.dumps([round(d, 2) for d in durations])
+    subtitles_js = json.dumps(subtitles)
     
     html = _PLAYER_TEMPLATE.replace("{{SLIDES_HTML}}", slide_divs_html)
     html = html.replace("{{DURATIONS_JS}}", durations_js)
+    html = html.replace("{{SUBTITLES_JS}}", subtitles_js)
     
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -237,6 +317,7 @@ async def render_video(
     audio_paths,
     audio_durations,
     output_dir,
+    subtitle_paths=None,
 ):
     """Full render pipeline: embed images + build player + record video + mix audio.
 
@@ -260,7 +341,10 @@ async def render_video(
             normalized_durations.append(5.0)
     
     player_path = os.path.join(output_dir, "player.html")
-    _build_player_html(slide_divs, normalized_durations, player_path)
+    subtitle_dir = os.path.join(output_dir, "subtitle")
+    subtitles = _collect_subtitles(image_files, subtitle_dir, subtitle_paths)
+
+    _build_player_html(slide_divs, normalized_durations, subtitles, player_path)
     
     logger.info("=== Renderer Step 3: Record video with Playwright ===")
     total_duration = sum(normalized_durations)
@@ -272,6 +356,7 @@ async def render_video(
     
     return {
         "slide_html_paths": slide_html_paths,
+        "subtitle_paths": subtitle_paths,
         "player_path": player_path,
         "raw_video_path": raw_video,
         "final_video_path": final_video,
