@@ -155,6 +155,76 @@ Uses `moviepy` to pair each slide image with its audio track, insert buffer fram
 
 ---
 
+
+## Two Pipeline Workflows / 兩條管線工作流
+
+TeachingMonster 目前維護 **兩條獨立的工作流**，分別對應不同的使用場景：
+
+| | **src/pipeline/run.py** | **src/sop_v2/run.py** |
+|---|---|---|
+| **中文定位** | 從零生成教學影片 | 將現有教材語音化 |
+| **輸入** | 課程需求文字 + 學生人物誌 | 現有 PDF 教材 |
+| **內容來源** | AI 從零生成（Blueprint → 投影片內容 → 圖像） | 直接使用 PDF 既有內容 |
+| **圖片來源** | AI 生成（gpt-image-2 / sunburst） | PDF 轉 PNG（pymupdf） |
+| **TTS 語音** | gpt-4o-mini-tts（voice: marin） | gpt-4o-mini-tts（voice: marin） |
+| **字幕流程** | Whisper STT → LLM 校正（對齊 Ground Truth） | Whisper STT → LLM 校正（對齊 Ground Truth） |
+| **渲染方式** | HTML Player + Playwright（投影片切換） | HTML Player + Playwright（投影片切換） |
+| **最終輸出** | output.mp4 + 每頁 HTML | output.mp4 + 每頁 HTML |
+| **適合場景** | 沒有現成教材，需要 AI 設計全新課程 | 已有 PDF 簡報，只需加上語音旁白與字幕 |
+
+### Workflow A: src/pipeline（從零生成）
+
+`	ext
+課程需求 + 人物誌
+    |
+    v
+[ Stage 1 ] Blueprint Generation（AI 設計課程大綱）
+    |
+    v
+[ Stage 2 ] Visual Style + Layout（統一視覺風格 + HTML 排版）
+    |
+    v
+[ Stage 3 ] Image Generation（AI 生成每頁投影片圖片）
+    |
+    v
+[ Stage 4 ] Audio Generation（TTS 生成語音）
+    |
+    v
+[ Stage 5 ] Subtitle Generation（STT + LLM 校正生成字幕）
+    |
+    v
+[ Stage 6 ] Video Rendering（HTML Player + Playwright 錄製）
+    |
+    v
+output.mp4
+`
+
+### Workflow B: src/sop_v2（語音化既有教材）
+
+`	ext
+現有 PDF 教材
+    |
+    v
+[ Step 1 ] PDF → PNG（每頁轉為投影片圖片）
+    |
+    v
+[ Step 2 ] Blueprint Generation（AI 根據 PDF 內容生成講稿）
+    |
+    v
+[ Step 3 ] Audio Generation（TTS 生成語音）
+    |
+    v
+[ Step 4 ] Subtitle Generation（STT + LLM 校正生成字幕）
+    |
+    v
+[ Step 5 ] Video Rendering（HTML Player + Playwright 錄製）
+    |
+    v
+output.mp4
+`
+
+> **簡單記法**：pipeline 是「從無到有」，sop_v2 是「幫既有內容加上聲音」。
+
 ## Pedagogical Design / 教學設計
 
 TeachingMonster is built for the **1st AI Teaching Challenge**, targeting three core dimensions:
