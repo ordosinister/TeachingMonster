@@ -188,10 +188,10 @@ def _build_slide_divs(layouts, image_paths, output_dir):
         divs.append(div_html)
     return "\n".join(divs)
 
-def _collect_subtitles(image_files, subtitle_dir, subtitle_paths=None):
+def _collect_subtitles(image_paths, subtitle_dir, subtitle_paths=None):
     """Collect subtitle data for all slides."""
     subtitles = []
-    for idx, _ in enumerate(image_files):
+    for idx, _ in enumerate(image_paths):
         if subtitle_paths and idx < len(subtitle_paths) and subtitle_paths[idx]:
             sp = subtitle_paths[idx]
             if os.path.isfile(sp):
@@ -342,7 +342,7 @@ async def render_video(
     
     player_path = os.path.join(output_dir, "player.html")
     subtitle_dir = os.path.join(output_dir, "subtitle")
-    subtitles = _collect_subtitles(image_files, subtitle_dir, subtitle_paths)
+    subtitles = _collect_subtitles(image_paths, subtitle_dir, subtitle_paths)
 
     _build_player_html(slide_divs, normalized_durations, subtitles, player_path)
     
