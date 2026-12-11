@@ -1,4 +1,4 @@
-"""src_v2 orchestrator: slide content + visual style + two-stage layout + validation + image gen + audio gen + embed + cache + save."""
+﻿"""src_v2 orchestrator: slide content + visual style + two-stage layout + validation + image gen + audio gen + embed + cache + save."""
 
 import hashlib
 import json
@@ -191,11 +191,11 @@ async def run_pipeline(
     )
 
 
-    # Stage 6.5: generate subtitles (STT + correction)
-    logger.info("=== Stage 6.5: Subtitle Generation ===")
-    if cache.exists("stage_6_5_subtitles"):
-        logger.info("CACHE HIT: stage_6_5_subtitles")
-        subtitle_paths = cache.load("stage_6_5_subtitles")
+    # Stage 7: generate subtitles (STT + correction)
+    logger.info("=== Stage 7: Subtitle Generation ===")
+    if cache.exists("stage_7_subtitles"):
+        logger.info("CACHE HIT: stage_7_subtitles")
+        subtitle_paths = cache.load("stage_7_subtitles")
     else:
         subtitle_dir = os.path.join(output_dir, "subtitle")
         subtitle_paths = generate_subtitles(
@@ -204,18 +204,18 @@ async def run_pipeline(
             output_dir=subtitle_dir,
             model=model,
         )
-        cache.save("stage_6_5_subtitles", subtitle_paths)
+        cache.save("stage_7_subtitles", subtitle_paths)
     logger.info(
         "Subtitle generation complete: %d/%d succeeded",
         sum(1 for p in subtitle_paths if p),
         len(subtitle_paths),
     )
 
-    # Stage 7: embed images + audio, render video via Playwright
-    logger.info("=== Stage 7: Render Video (images + audio + Playwright) ===")
-    if cache.exists("stage_7_rendered_video"):
-        logger.info("CACHE HIT: stage_7_rendered_video")
-        render_result = cache.load("stage_7_rendered_video")
+    # Stage 8: embed images + audio, render video via Playwright
+    logger.info("=== Stage 8: Render Video (images + audio + Playwright) ===")
+    if cache.exists("stage_8_rendered_video"):
+        logger.info("CACHE HIT: stage_8_rendered_video")
+        render_result = cache.load("stage_8_rendered_video")
     else:
         render_result = await render_video(
             layouts=layouts,
@@ -225,7 +225,7 @@ async def run_pipeline(
             output_dir=output_dir,
             subtitle_paths=subtitle_paths,
         )
-        cache.save("stage_7_rendered_video", render_result)
+        cache.save("stage_8_rendered_video", render_result)
     html_paths = render_result["slide_html_paths"]
     player_path = render_result.get("player_path")
     final_video_path = render_result.get("final_video_path")
@@ -236,8 +236,8 @@ async def run_pipeline(
         final_video_path,
     )
 
-    # Stage 8: save results to JSON
-    logger.info("=== Stage 8: Save Results ===")
+    # Stage 9: save results to JSON
+    logger.info("=== Stage 9: Save Results ===")
     os.makedirs(output_dir, exist_ok=True)
 
     output_data = {
