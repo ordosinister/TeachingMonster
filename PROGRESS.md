@@ -18,6 +18,24 @@ SOP audio pipeline 已改用 ProcessPoolExecutor 實現真正 4 核並行 STT；
 - [ ] 更新 registry.yaml：將 TeachingMonster 的 quality.checks 從空陣列補上基礎項目
 
 ## Done (recent)
+### 2026-12-11 src/pipeline 整合字幕生成 (移植自 sop_v2)
+- [x] 新增 src/pipeline/subtitle_generator/ 模組：
+  - run.py: Whisper STT + LLM correction pipeline
+  - structured_output.py: 復用 sop_v2 CorrectedSubtitles / CorrectedSegment
+  - correction_pipeline.py: 復用 sop_v2 校正 prompt 與 pipeline
+- [x] 修改 src/pipeline/renderer/run.py：
+  - HTML Player 模板加入 #subtitle-overlay CSS 與 .subtitle-text 樣式
+  - JavaScript setTimeout 根據 start_time/end_time 控制字幕淡入淡出
+  - 新增 _collect_subtitles() 輔助函數，讀取 slide_{N}_subtitles.json
+  - render_video() 接受 subtitle_paths 參數
+- [x] 修改 src/pipeline/run.py：
+  - 新增 Stage 7 字幕生成（帶 JSON cache: stage_7_subtitles）
+  - render_video() 呼叫傳入 subtitle_paths
+  - result.json 輸出 subtitle_paths
+  - Stage 重新編號：6.5→7, 7→8, 8→9
+- [x] 修復 render_video 中 image_files → image_paths 變數名錯誤
+- [x] 通過 end-to-end 測試，無異常
+
 
 ### 2026-11-11 SOP audio STT 改用 ProcessPoolExecutor 並行
 - [x] src/sop/audio/run.py：移除 asyncio + async function，改用 ProcessPoolExecutor(max_workers=4)
