@@ -33,3 +33,12 @@ parsed_pptx/
 *.jpg
 !layout_template.png
 !presentation/Cover.png
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ML Models
+*.pt
+*.pth
+*.ckpt
+whisper/*.pt
