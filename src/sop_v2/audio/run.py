@@ -17,7 +17,7 @@ from model_orchestration import get_model_config
 from src.path.path_definition import get_project_dir
 from src.sop_v2.audio.generation_pipeline import create_pipeline
 from src.sop_v2.audio.correction_pipeline import create_pipeline as create_correction_pipeline
-from src.sop.audio.structured_output import TTSScript, TTSScripts
+from src.sop_v2.audio.structured_output import TTSScript, TTSScripts
 
 
 logging.basicConfig(level=logging.INFO)

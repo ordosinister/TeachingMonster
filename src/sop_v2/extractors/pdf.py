@@ -1,11 +1,11 @@
-import io
+﻿import io
 import logging
 
 import pymupdf
 from langchain_core.messages import HumanMessage
 from PIL import Image
 
-from src.sop.extractors import image_to_base64_opened
+from src.sop_v2.extractors import image_to_base64_opened
 
 
 logging.basicConfig(level=logging.INFO)

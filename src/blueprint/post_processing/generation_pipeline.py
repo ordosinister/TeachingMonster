@@ -26,6 +26,9 @@ def create_audit_pipeline(env: str):
                     <COURSE_REQUIREMENT>:
                     {course_requirement}
 
+                    <LEARNING_RAW_MATERIAL>:
+                    {learning_raw_material}
+
                     <STUDENT_PERSONA>:
                     {persona}
 
@@ -65,6 +68,8 @@ def create_merge_pipeline(env: str):
                     <CONSISTENCY_AUDIT>: {audit}
 
                     <COURSE_REQUIREMENT>: {course_requirement}
+
+                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
 
                     <STUDENT_PERSONA>: {persona}
                 """)

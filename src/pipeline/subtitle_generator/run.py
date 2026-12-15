@@ -14,6 +14,14 @@ from src.pipeline.subtitle_generator.structured_output import CorrectedSubtitles
 
 logger = logging.getLogger("subtitle_generator")
 
+WHISPER_LANGUAGE_CODES = {
+    "en": "en",
+    "de": "de",
+    "vi": "vi",
+    "zh-tw": "zh",
+    "zh-ch": "zh",
+}
+
 
 def _load_whisper_model():
     """Load Whisper small model once."""
@@ -21,9 +29,14 @@ def _load_whisper_model():
     return whisper.load_model("small", device="cpu", download_root=download_root)
 
 
-def _transcribe_audio(whisper_model, audio_path: str) -> dict:
+def _transcribe_audio(whisper_model, audio_path: str, language: str) -> dict:
     """Transcribe audio with word-level timestamps."""
-    kwargs = {"word_timestamps": True, "language": "zh"}
+    language_code = WHISPER_LANGUAGE_CODES.get(language.lower())
+    if language_code is None:
+        supported = ", ".join(WHISPER_LANGUAGE_CODES)
+        raise ValueError(f"Unsupported language {language!r}. Choose from: {supported}")
+
+    kwargs = {"word_timestamps": True, "language": language_code}
     return whisper_model.transcribe(audio_path, **kwargs)
 
 
@@ -44,6 +57,7 @@ def _generate_one_subtitle(
     audio_path: str,
     ground_truth: str,
     output_path: str,
+    language: str,
 ) -> Optional[str]:
     """Generate subtitle JSON for a single slide."""
     if os.path.isfile(output_path):
@@ -55,7 +69,7 @@ def _generate_one_subtitle(
         return None
 
     logger.info("Transcribing slide_%02d: %s", slide_idx + 1, audio_path)
-    result = _transcribe_audio(whisper_model, audio_path)
+    result = _transcribe_audio(whisper_model, audio_path, language)
     stt_segments_str = _build_stt_segments_str(result)
 
     logger.info("Running correction for slide_%02d", slide_idx + 1)
@@ -81,6 +95,7 @@ def generate_subtitles(
     audio_paths: List[Optional[str]],
     output_dir: str,
     model=None,
+    language: str = "en",
 ) -> List[Optional[str]]:
     """Generate corrected subtitles for all slides.
 
@@ -89,6 +104,7 @@ def generate_subtitles(
         audio_paths: Parallel list of MP3 file paths.
         output_dir: Directory to write subtitle JSON files.
         model: Optional LLM model for correction. If None, loads from config.
+        language: Narration language code (en, de, vi, zh-tw, or zh-ch).
 
     Returns:
         List of subtitle JSON file paths (None if generation failed).
@@ -123,6 +139,7 @@ def generate_subtitles(
                 audio_path or "",
                 ground_truth,
                 subtitle_path,
+                language,
             )
             subtitle_paths.append(path)
         except Exception as exc:

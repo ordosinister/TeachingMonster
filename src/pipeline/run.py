@@ -47,24 +47,34 @@ class _CacheManager:
             return json.load(f)
 
 
-def _compute_cache_key(user_input: str, persona: str) -> str:
-    raw = f"{user_input}::{persona}"
+def _compute_cache_key(
+    course_requirement: str,
+    learning_raw_material: str,
+    persona: str,
+    language: str,
+) -> str:
+    raw = f"{course_requirement}::{learning_raw_material}::{persona}::{language.lower()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 async def run_pipeline(
-    user_input,
+    course_requirement,
     request_id,
+    persona,
+    learning_raw_material="",
     layout_semaphore=4,
     image_semaphore=4,
     output_dir=None,
-    persona="",
+    language="en",
+    env=None,
 ):
     """Run the full src_v2 pipeline with caching, audio generation, and image embedding."""
-    env = os.environ["env"]
+    env = env or os.environ["env"]
 
     model = get_model_config(env)["main"]
-    cache_key = _compute_cache_key(user_input, persona)
+    cache_key = _compute_cache_key(
+        course_requirement, learning_raw_material, persona, language
+    )
 
     if output_dir is None:
         output_dir = os.path.join(os.getcwd(), "data", request_id, cache_key)
@@ -77,8 +87,13 @@ async def run_pipeline(
         blueprint_data = cache.load("stage_1_blueprint")
         blueprint = LessonBlueprint.model_validate(blueprint_data)
     else:
-        _ = generate_slide_content(course_requirement=user_input, request_id=request_id,
-                                   cache_key=cache_key, persona=persona)
+        _ = generate_slide_content(
+            course_requirement=course_requirement,
+            request_id=request_id,
+            cache_key=cache_key,
+            persona=persona,
+            learning_raw_material=learning_raw_material,
+        )
 
         with open(os.path.join(output_dir, "blueprint.json"), "r", encoding="utf-8") as f:
             blueprint = LessonBlueprint.model_validate_json(f.read())
@@ -99,7 +114,7 @@ async def run_pipeline(
         )
         visual_style = generate_visual_style(
             model=model,
-            course_requirement=user_input,
+            course_requirement=course_requirement,
             persona=persona,
             slides_content=slides_content,
         )
@@ -203,6 +218,7 @@ async def run_pipeline(
             audio_paths=audio_paths,
             output_dir=subtitle_dir,
             model=model,
+            language=language,
         )
         cache.save("stage_7_subtitles", subtitle_paths)
     logger.info(
@@ -241,8 +257,9 @@ async def run_pipeline(
     os.makedirs(output_dir, exist_ok=True)
 
     output_data = {
-        "user_input": user_input,
+        "course_requirement": course_requirement,
         "persona": persona,
+        "subtitle_language": language,
         "cache_key": cache_key,
         "visual_style": visual_style.model_dump(),
         "blueprint": [slide.model_dump() for slide in blueprint.slides],
@@ -266,47 +283,92 @@ async def run_pipeline(
 
 
 if __name__ == "__main__":
+    import argparse
     import asyncio
-    import json
+    import re
+    import shutil
     from pathlib import Path
 
-    from extractors.powerpoint import main as powerpoint_main
-    from extractors.pdf import main as pdf_main
-    from extractors.word import main as word_main
+    parser = argparse.ArgumentParser(
+        description="Generate a video from a processed document JSON file."
+    )
+    parser.add_argument(
+        "processed_file",
+        type=Path,
+        help="Processed extraction JSON; provides source material and determines request ID/date",
+    )
+    parser.add_argument(
+        "--course-requirement",
+        required=True,
+        help="Course topic, learning goals, key points, and scope",
+    )
+    parser.add_argument(
+        "--persona",
+        required=True,
+        help="Target audience background, region, and language ability",
+    )
+    parser.add_argument(
+        "--language",
+        required=True,
+        choices=("en", "de", "vi", "zh-tw", "zh-ch"),
+        help="Narration language and output filename code",
+    )
+    args = parser.parse_args()
+    processed_file = args.processed_file.expanduser().resolve()
+    language_code = args.language
 
-    from src.path.path_definition import get_project_dir
+    date_match = re.fullmatch(r"process_(\d{6})", processed_file.stem)
+    if not date_match:
+        parser.error("processed_file must use the process_<YYMMDD>.json naming format")
+    date_code = date_match.group(1)
 
-    filename = r"data/AI-LLM-Chatbot-ZH.pdf"
-    persona = "聽眾是公司員工，假設他們對於AI完全不了解，也不清楚如何利用ChatGPT在工作上幫助他們。假設受眾是越南文母語。"
+    course_requirement = args.course_requirement
+    persona = args.persona
     os.environ["env"] = "PROD"
 
-    if filename.endswith("pptx"):
+    if not processed_file.is_file():
+        raise FileNotFoundError(f"Processed JSON not found: {processed_file}")
 
-        request_id = powerpoint_main.run(pptx_path=filename)
+    processed_data = json.loads(processed_file.read_text(encoding="utf-8"))
+    results = processed_data.get("results", [])
+    successful_results = [item for item in results if item.get("result")]
+    if not successful_results:
+        raise ValueError(f"No extraction results found in: {processed_file}")
 
-    elif filename.endswith("pdf"):
+    learning_raw_material = "\n\n".join(
+        f"## Source: {Path(str(item.get('source') or 'Unknown source')).name}\n\n{item['result']}"
+        for item in successful_results
+    )
+    request_id = processed_file.parent.parent.name
 
-        request_id = pdf_main.run(pdf_path=filename)
+    logger.info("Request ID: %s", request_id)
+    logger.info("Loaded %s processed source documents", len(successful_results))
 
-    elif filename.endswith("docx"):
+    result = asyncio.run(
+        run_pipeline(
+            course_requirement=course_requirement,
+            request_id=request_id,
+            persona=persona,
+            learning_raw_material=learning_raw_material,
+            language=language_code,
+        )
+    )
+    if not result:
+        raise RuntimeError("Pipeline completed without producing a video path")
 
-        request_id = word_main.run(docx_path=filename)
+    video_source = Path(result)
+    if not video_source.is_file():
+        raise FileNotFoundError(f"Generated video not found: {video_source}")
 
-    else:
-        raise ValueError(f"{Path(filename).suffix} is not supported. QUIT")
-
-    logging.info("##################")
-    logging.info(f"Request ID: {request_id}")
-    logging.info("##################")
-
-    input_dir = os.path.join(get_project_dir(), "data", request_id)
-
-    input_filename = os.path.join(input_dir, "input.json")
-
-    with open(input_filename, "r", encoding="utf-8") as f:
-        course_requirement = json.load(f)
-
-    user_input = course_requirement["course_requirement"]
-
-    result = asyncio.run(run_pipeline(user_input=user_input, request_id=request_id, persona=persona))
-    logging.info("Done.")
+    destination_dir = (
+        Path(
+            r"C:\Users\c2608001\OneDrive - ITG Electronics, Inc"
+            r"\Internal Training with AI Project"
+        )
+        / request_id
+    )
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    destination_file = destination_dir / f"{language_code}_{date_code}.mp4"
+    shutil.copy2(video_source, destination_file)
+    logger.info("Copied generated video to %s", destination_file)
+    logger.info("Done.")

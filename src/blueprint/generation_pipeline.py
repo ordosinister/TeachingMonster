@@ -23,15 +23,22 @@ def  create_presentation_pipeline(model) -> Runnable:
     output_parser = PydanticOutputParser(pydantic_object=LessonBlueprint)
     format_instructions = output_parser.get_format_instructions()
 
+    # Keep the prompt as a concrete SystemMessage so schema braces remain literal text.
     system_message = SystemMessage(content=system_prompt)
     human_prompt = PromptTemplate(template=dedent("""
     <COURSE_REQUIREMENT>: {course_requirement}
+    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
     <STUDENT_PERSONA>: {student_persona}
     <PEDAGOGICAL_STATE>: {pedagogical_state}
     
     Output format instructions: {format_instructions}
     """),
-    input_variables=["course_requirement", "student_persona"],
+    input_variables=[
+        "course_requirement",
+        "learning_raw_material",
+        "student_persona",
+        "pedagogical_state",
+    ],
     partial_variables={'format_instructions': format_instructions}
     )
     human_message = HumanMessagePromptTemplate(prompt=human_prompt)
@@ -61,6 +68,7 @@ def create_decompression_pipeline(model, pydantic_object) -> Runnable:
                         <DRAFT>: {draft}
 
                         <COURSE_REQUIREMENT>: {course_requirement}
+                        <LEARNING_RAW_MATERIAL>: {learning_raw_material}
                         <STUDENT_PERSONA>: {student_persona}
                         <PEDAGOGICAL_STATE>: {pedagogical_state}
                     """),
@@ -89,6 +97,7 @@ def create_background_pipeline(model) -> Runnable:
                    "partial_variables": {'format_instructions': format_instructions}},
         "human": {"template": dedent("""
                                     <COURSE_REQUIREMENT>: {course_requirement}
+                                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
                                     <STUDENT_PERSONA>: {student_persona}
                                     """),
         }

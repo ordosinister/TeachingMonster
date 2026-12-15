@@ -34,7 +34,13 @@ from src.blueprint.structured_output import LessonBlueprint, StudentProfileInter
 from src.path.path_definition import get_project_dir
 
 
-def main(request_id: str, cache_key: str, course_requirement: str, persona: str) -> str:
+def main(
+    request_id: str,
+    cache_key: str,
+    course_requirement: str,
+    persona: str,
+    learning_raw_material: str = "",
+) -> str:
 
     env = os.environ['env']
 
@@ -43,22 +49,28 @@ def main(request_id: str, cache_key: str, course_requirement: str, persona: str)
 
     logger.info(f"{request_id}")
 
-    # Check (course_requirement, persona) cache before running pipeline.
-    # cache_key = _get_cache_key(course_requirement, persona)
+    # The caller computes the cache key from course_requirement, source material, persona, and language.
     logger.info(f"cache_key: {cache_key}")
 
     target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
     if not os.path.isdir(target_dir):
         os.makedirs(target_dir)
 
+    input_filename = os.path.join(target_dir, "input.json")
+    with open(input_filename, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "course_requirement": course_requirement,
+                "learning_raw_material": learning_raw_material,
+                "persona": persona,
+            },
+            f,
+            ensure_ascii=False,
+        )
+
     output_filename = os.path.join(target_dir, "blueprint.json")
     if os.path.isfile(output_filename):
         return cache_key
-
-    # Check if a cached blueprint exists for this (course_requirement, persona) pair.
-    with open(os.path.join(target_dir, "input.json"), "w", encoding="utf-8") as f:
-        json.dump({"course_requirement": course_requirement,
-                        "persona": persona}, f, ensure_ascii=False)
 
     draft_dir = os.path.join(target_dir, "draft")
     if not os.path.isdir(draft_dir):
@@ -75,6 +87,7 @@ def main(request_id: str, cache_key: str, course_requirement: str, persona: str)
             try:
                 pedagogical_state = background_pipeline.invoke({
                     "course_requirement": course_requirement,
+                    "learning_raw_material": learning_raw_material,
                     "student_persona": persona
                 })
 
@@ -95,6 +108,7 @@ def main(request_id: str, cache_key: str, course_requirement: str, persona: str)
             try:
                 output = presentation_pipeline.invoke({
                     "course_requirement": course_requirement,
+                    "learning_raw_material": learning_raw_material,
                     "student_persona": persona,
                     "pedagogical_state": pedagogical_state
                 })
@@ -162,6 +176,7 @@ def main(request_id: str, cache_key: str, course_requirement: str, persona: str)
             slide_output = decompression_pipeline.invoke({
                 "draft": draft.model_dump_json(),
                 "course_requirement": course_requirement,
+                "learning_raw_material": learning_raw_material,
                 "student_persona": persona,
                 "pedagogical_state": pedagogical_state
             })
@@ -178,7 +193,14 @@ def main(request_id: str, cache_key: str, course_requirement: str, persona: str)
 
     # --- Consistency Check ---
     slide_output = run_consistency_check(
-        slide_output, course_requirement, pedagogical_state, target_dir, env, output_filename
+        slide_output,
+        course_requirement,
+        persona,
+        learning_raw_material,
+        pedagogical_state,
+        target_dir,
+        env,
+        output_filename,
     )
     # Cache the completed blueprint for future (course_requirement, persona) reuse.
     # _save_to_cache(cache_key, target_dir)
@@ -187,33 +209,22 @@ def main(request_id: str, cache_key: str, course_requirement: str, persona: str)
 
 
 if __name__ == "__main__":
+    import argparse
 
-    import json
+    parser = argparse.ArgumentParser(description="Generate a lesson blueprint.")
+    parser.add_argument("--request-id", required=True)
+    parser.add_argument("--cache-key", required=True)
+    parser.add_argument("--course-requirement", required=True)
+    parser.add_argument("--learning-raw-material", required=True)
+    parser.add_argument("--persona", required=True)
+    parser.add_argument("--environment", default="DEV")
+    args = parser.parse_args()
 
-    from extractors.powerpoint import main as powerpoint_main
-    from extractors.word import main as word_main
-    from src.path.path_definition import get_project_dir
-
-    os.environ['env'] = "DEV"
-
-    filename = r"data/勞工道德管理培訓教材.docx"
-
-    if filename.endswith("pptx"):
-        request_id = powerpoint_main.run(pptx_path=filename)
-    elif filename.endswith("docx"):
-        request_id = word_main.run(filename)
-
-    print(request_id)
-
-    input_dir = os.path.join(get_project_dir(), "data", request_id)
-
-    input_filename = os.path.join(input_dir, "input.json")
-
-    with open(input_filename, "r", encoding="utf-8") as f:
-        course_requirement = json.load(f)
-
-    course_requirement = json.dumps(course_requirement)
-
-    student_persona = "被動電子元件/電感製造商的新進員工，中國深圳廠區。"
-
-    main(request_id, course_requirement, student_persona)
+    os.environ["env"] = args.environment
+    main(
+        request_id=args.request_id,
+        cache_key=args.cache_key,
+        course_requirement=args.course_requirement,
+        persona=args.persona,
+        learning_raw_material=args.learning_raw_material,
+    )

@@ -1,11 +1,11 @@
-from langchain_core.output_parsers import PydanticOutputParser
+﻿from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder, PromptTemplate, SystemMessagePromptTemplate
 from langchain_core.runnables import Runnable
 
-from src.sop.audio import SYSTEM_PROMPT
+from src.sop_v2.audio import SYSTEM_PROMPT
 import logging
 
-from src.sop.audio.structured_output import TTSScripts
+from src.sop_v2.audio.structured_output import TTSScripts
 
 logger = logging.getLogger(__name__)
 
