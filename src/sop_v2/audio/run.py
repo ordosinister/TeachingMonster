@@ -6,7 +6,7 @@ from textwrap import dedent
 from typing import List
 
 import pymupdf
-import whisper
+from faster_whisper import WhisperModel
 from langchain_core.messages import HumanMessage
 from mutagen.mp3 import MP3
 from openai import AsyncOpenAI
@@ -23,8 +23,18 @@ from src.sop_v2.audio.structured_output import TTSScript, TTSScripts
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("Text to Speech")
 
+WHISPER_LANGUAGE_CODES = {
+    "en": "en",
+    "de": "de",
+    "vi": "vi",
+    "zh-tw": "zh",
+    "zh-ch": "zh",
+}
+STT_MAX_CONCURRENT = 4
+
 
 credential_init()
+
 
 def run_script(messages: List[HumanMessage], persona: str):
 
@@ -110,7 +120,54 @@ def _pdf_pages_to_images(pdf_filename: str, output_dir: str, dpi: int = 200):
         logger.info("Saved page %d as %s", page_number, filepath)
 
 
-def main(messages: List[HumanMessage], source_dir: str, persona: str, pdf_filename: str = ""):
+def _transcribe_audio(whisper_model: WhisperModel, audio_path: str, language: str):
+    segments, _ = whisper_model.transcribe(
+        audio_path,
+        word_timestamps=True,
+        language=language,
+    )
+    return [
+        {"start": segment.start, "end": segment.end, "text": segment.text}
+        for segment in segments
+    ]
+
+
+async def _transcribe_audio_limited(
+    whisper_model: WhisperModel,
+    audio_path: str,
+    language: str,
+    semaphore: asyncio.Semaphore,
+):
+    async with semaphore:
+        return await asyncio.to_thread(
+            _transcribe_audio, whisper_model, audio_path, language
+        )
+
+
+async def _transcribe_slides(
+    whisper_model: WhisperModel,
+    audio_paths: List[str],
+    language: str,
+):
+    semaphore = asyncio.Semaphore(STT_MAX_CONCURRENT)
+    tasks = [
+        _transcribe_audio_limited(whisper_model, audio_path, language, semaphore)
+        for audio_path in audio_paths
+    ]
+    return await asyncio.gather(*tasks)
+
+
+def main(
+    messages: List[HumanMessage],
+    source_dir: str,
+    persona: str,
+    pdf_filename: str = "",
+    language: str = "zh-tw",
+):
+    whisper_language = WHISPER_LANGUAGE_CODES.get(language.lower())
+    if whisper_language is None:
+        supported = ", ".join(WHISPER_LANGUAGE_CODES)
+        raise ValueError(f"Unsupported language {language!r}. Choose from: {supported}")
 
     instruction = dedent("""
     **Voice Affect:** Clear, warm, confident, and approachable. Speak with the natural voice of an experienced Taiwanese corporate training instructor. Maintain a pleasant, reassuring, and professional vocal presence. Use natural variations in pitch and tone to keep the narration engaging without sounding overly animated or theatrical.
@@ -163,9 +220,15 @@ def main(messages: List[HumanMessage], source_dir: str, persona: str, pdf_filena
     # --- SST + Correction + Subtitle Generation ---
     logger.info("Starting STT + correction process")
 
-    download_root = os.path.join(get_project_dir(), "whisper")
-    kwargs = {"word_timestamps": True, "language": "zh"}
-    whisper_model = whisper.load_model("small", device="cpu", download_root=download_root)
+    download_root = os.path.join(get_project_dir(), "faster-whisper")
+    whisper_model = WhisperModel(
+        "small",
+        device="cpu",
+        compute_type="int8",
+        cpu_threads=1,
+        num_workers=STT_MAX_CONCURRENT,
+        download_root=download_root,
+    )
 
     # Build correction pipeline
     correction_model = get_model_config(os.environ["env"]).get("main")
@@ -175,20 +238,35 @@ def main(messages: List[HumanMessage], source_dir: str, persona: str, pdf_filena
     if not os.path.isdir(subtitle_directory):
         os.mkdir(subtitle_directory)
 
+    pending_slides = []
     for slide_number, script in enumerate(scripts.scripts, start=1):
         speech_file_path = os.path.join(output_dir, f"slide_{slide_number}_audio.mp3")
-        logger.info("Transcribing slide %d: %s", slide_number, speech_file_path)
-
         subtitle_path = os.path.join(subtitle_directory, f"slide_{slide_number}_subtitles.json")
         if os.path.isfile(subtitle_path):
             logger.info("Subtitle title file %s is already available", subtitle_path)
             continue
+        pending_slides.append(
+            (slide_number, script, speech_file_path, subtitle_path)
+        )
 
-        result = whisper_model.transcribe(speech_file_path, **kwargs)
+    logger.info(
+        "Transcribing %d slides with concurrency limit %d",
+        len(pending_slides),
+        STT_MAX_CONCURRENT,
+    )
+    transcription_results = asyncio.run(
+        _transcribe_slides(
+            whisper_model,
+            [slide[2] for slide in pending_slides],
+            whisper_language,
+        )
+    )
 
+    for pending, segments in zip(pending_slides, transcription_results):
+        slide_number, script, _, subtitle_path = pending
         # Build STT segments string for LLM prompt
         stt_segments_lines = []
-        for idx2, seg in enumerate(result["segments"], start=1):
+        for idx2, seg in enumerate(segments, start=1):
             stt_segments_lines.append(
                 f"Segment {idx2}: start={seg['start']:.2f}s end={seg['end']:.2f}s text=\"{seg['text'].strip()}\""
             )

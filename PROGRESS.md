@@ -7,7 +7,7 @@
 整理 HTML Slide Pipeline 的輸入契約：course requirement 定義課程目標與範圍，processed file 提供教材內容，persona 描述目標受眾。完成這套資料在 Blueprint 與 review agents 之間的傳遞後，需恢復並驗證影片生成各階段。
 
 ## TODO
-- [ ] 評估 faster-whisper 替代 openai-whisper（batch inference + CTranslate2，記憶體 ×1 即可並行）
+- [ ] 比較 faster-whisper 與 openai-whisper 的實際轉錄速度及記憶體使用量。
 - [ ] 補充單元測試與品質檢查工具（ruff / black）
 - [ ] 驗證 blueprint cache 在多次 request_id 下的命中行為
 - [ ] 驗證 slide_audit → feedback → finetuning agent loop 的收斂行為
@@ -18,6 +18,13 @@
 - [ ] 更新 registry.yaml：將 TeachingMonster 的 quality.checks 從空陣列補上基礎項目
 
 ## Done (recent)
+### 2026-12-15 subtitle generator 改用 faster-whisper
+- [x] `src/pipeline/subtitle_generator/run.py` 與 `src/sop_v2/audio/run.py` 改用 faster-whisper `WhisperModel`，CPU 推論設定為 int8，保留語言設定與 word timestamp 參數。
+- [x] SOP v2 STT 以 `asyncio.Semaphore(4)` 和執行緒池同時轉錄最多 4 頁；faster-whisper 設定 `num_workers=4`、`cpu_threads=1`。
+- [x] `requirements.txt` 加入 `faster-whisper>=1.2.1`；TeachingMonster Conda 環境已有 faster-whisper 1.2.1、CTranslate2 4.9.0。
+- [x] faster-whisper 模型快取目錄加入 `.gitignore`。
+- [x] `src/sop_v2/run.py` 接收 PDF、persona、language 參數；按 PDF 路徑、persona 與 language 隔離快取，並將影片複製為 `<language>_<YYMMDD>.mp4` 到共用訓練影片目錄。
+
 ### 2026-12-15 Blueprint 輸入資料流統一
 - [x] CLI 將 `course_requirement` 與 `persona` 設為必填參數，從 `processed_file.results` 組合 `learning_raw_material`。
 - [x] Cache key 納入課程需求、教材內容、persona 與語言，避免不同輸入共用生成快取。

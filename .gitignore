@@ -42,3 +42,4 @@ parsed_pptx/
 *.pth
 *.ckpt
 whisper/*.pt
+faster-whisper/

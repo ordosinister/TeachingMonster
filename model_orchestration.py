@@ -90,9 +90,8 @@ def _build_config(env: str) -> dict:
          'master':ChatOpenAI(model_name="gpt-6-luna",
                              openai_api_key=os.environ['OPENAI_API_KEY'],
                              name='master'),
-         'image_caption': ChatOpenAI(model_name="gpt-4.1-mini-2025-04-14",
+         'image_caption': ChatOpenAI(model_name="gpt-6-luna",
                                      openai_api_key=os.environ['OPENAI_API_KEY'],
-                                     temperature=0,
                                      name='image_caption'),
          'image_quality': 'medium'
          }

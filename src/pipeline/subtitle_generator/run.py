@@ -5,7 +5,7 @@ import logging
 import os
 from typing import List, Optional
 
-import whisper
+from faster_whisper import WhisperModel
 
 from model_orchestration import get_model_config
 from src.path.path_definition import get_project_dir
@@ -23,21 +23,37 @@ WHISPER_LANGUAGE_CODES = {
 }
 
 
-def _load_whisper_model():
-    """Load Whisper small model once."""
-    download_root = os.path.join(get_project_dir(), "whisper")
-    return whisper.load_model("small", device="cpu", download_root=download_root)
+def _load_whisper_model() -> WhisperModel:
+    """Load the faster-whisper small model once using CPU int8 inference."""
+    download_root = os.path.join(get_project_dir(), "faster-whisper")
+    return WhisperModel(
+        "small",
+        device="cpu",
+        compute_type="int8",
+        download_root=download_root,
+    )
 
 
-def _transcribe_audio(whisper_model, audio_path: str, language: str) -> dict:
+def _transcribe_audio(
+    whisper_model: WhisperModel, audio_path: str, language: str
+) -> dict:
     """Transcribe audio with word-level timestamps."""
     language_code = WHISPER_LANGUAGE_CODES.get(language.lower())
     if language_code is None:
         supported = ", ".join(WHISPER_LANGUAGE_CODES)
         raise ValueError(f"Unsupported language {language!r}. Choose from: {supported}")
 
-    kwargs = {"word_timestamps": True, "language": language_code}
-    return whisper_model.transcribe(audio_path, **kwargs)
+    segments, _ = whisper_model.transcribe(
+        audio_path,
+        word_timestamps=True,
+        language=language_code,
+    )
+    return {
+        "segments": [
+            {"start": segment.start, "end": segment.end, "text": segment.text}
+            for segment in segments
+        ]
+    }
 
 
 def _build_stt_segments_str(result: dict) -> str:
