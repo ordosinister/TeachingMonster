@@ -40,6 +40,8 @@ class FineTuningTool(BaseTool):
 
                     <COURSE_REQUIREMENT>: {course_requirement}
 
+                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
+
                     <FEEDBACK>: {feedback}
                     
                     <SLIDE_AUDIT>: {slide_audit}
@@ -65,8 +67,15 @@ class FineTuningTool(BaseTool):
                     <IMPROVEMENTS>: {improvements}
 
                     <COURSE_REQUIREMENT>: {course_requirement}
+
+                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
                 """),
-                "input_variable": ["user_query", "improvements", "course_requirement"],
+                "input_variables": [
+                    "user_query",
+                    "improvements",
+                    "course_requirement",
+                    "learning_raw_material",
+                ],
             }
         }
         merge_pipeline = build_standard_chat_prompt_template(merge_input) | llm | output_parser
@@ -86,8 +95,8 @@ class FineTuningTool(BaseTool):
         persona = runtime.context.persona
         knowledge_gaps = "\n".join(runtime.context.knowledge_gaps)
 
-        input_filename = os.path.join(get_project_dir(), "data", request_id, "input.json")
         target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
+        input_filename = os.path.join(target_dir, "input.json")
 
         slide_audit = runtime.context.slide_audit
         if slide_audit is None:
@@ -107,6 +116,7 @@ class FineTuningTool(BaseTool):
             input_data = json.load(f)
 
         course_requirement = input_data["course_requirement"]
+        learning_raw_material = input_data["learning_raw_material"]
 
         logger.info(f"Open the draft: {drafts[-1]}")
 
@@ -120,6 +130,7 @@ class FineTuningTool(BaseTool):
         result = self.pipeline.invoke({
             "user_query": query,
             "course_requirement": course_requirement,
+            "learning_raw_material": learning_raw_material,
             "feedback": feedback,
             "slide_audit": slide_audit,
             "persona": persona,
@@ -146,8 +157,8 @@ class FineTuningTool(BaseTool):
         persona = runtime.context.persona
         knowledge_gaps = "\n".join(runtime.context.knowledge_gaps)
 
-        input_filename = os.path.join(get_project_dir(), "data", request_id, "input.json")
         target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
+        input_filename = os.path.join(target_dir, "input.json")
 
         drafts = sorted(glob(f"{os.path.join(target_dir, 'draft')}/*.json"), key=os.path.getmtime)
 
@@ -155,6 +166,7 @@ class FineTuningTool(BaseTool):
             input_data = json.load(f)
 
         course_requirement = input_data["course_requirement"]
+        learning_raw_material = input_data["learning_raw_material"]
 
         with open(drafts[-1], "r", encoding="utf-8") as f:
             loaded = LessonBlueprint.model_validate_json(f.read())
@@ -172,6 +184,7 @@ class FineTuningTool(BaseTool):
         result = await self.pipeline.ainvoke({
             "user_query": query,
             "course_requirement": course_requirement,
+            "learning_raw_material": learning_raw_material,
             "feedback": feedback,
             "slide_audit": slide_audit,
             "persona": persona,

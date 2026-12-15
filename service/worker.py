@@ -27,6 +27,7 @@ class VideoWorker:
     def __init__(self, env: str):
         self.jobs = {}
         self.storage = CloudStorage()
+        self.env = env
         os.environ["env"] = env
 
     async def process_request(self, request):
@@ -42,7 +43,7 @@ class VideoWorker:
         try:
             # Run the async pipeline directly (worker is already in async context)
             final_video_path = await run_pipeline(
-                user_input=request.course_requirement,
+                course_requirement=request.course_requirement,
                 request_id=req_id,
                 persona=request.student_persona,
                 env=self.env,

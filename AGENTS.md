@@ -39,7 +39,7 @@
 - **啟動方式**：
   ```python
   from src.pipeline.run import run_pipeline
-  await run_pipeline(user_input="...", request_id="...", persona="...", env="DEV")
+  await run_pipeline(course_requirement="...", learning_raw_material="...", request_id="...", persona="...", env="DEV")
   ```
 - **執行流程**：
   1. `src.blueprint.run` — 可靠 blueprint 內容生成

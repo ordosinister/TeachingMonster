@@ -102,7 +102,21 @@ def _embed_in_slide_html(slide_html, image_src):
             f"<img src=\"{image_src}\" style=\"flex:1 1 auto; width:100%; height:100%; object-fit:cover; display:block;\" alt=\"slide image\">"
         )
     
-    return slide_html[:start] + replacement + slide_html[end:]
+    # Compute how many closing </div> tags are needed to keep the result balanced
+    prefix = slide_html[:start]
+    suffix = slide_html[end:]
+    prefix_open = prefix.count('<div')
+    prefix_close = prefix.count('</div>')
+    matched_open = matched_html.count('<div')
+    matched_close = matched_html.count('</div>')
+    replacement_open = replacement.count('<div')
+    replacement_close = replacement.count('</div>')
+    suffix_open = suffix.count('<div')
+    suffix_close = suffix.count('</div>')
+    extra_close = (prefix_open + replacement_open + suffix_open) - (prefix_close + replacement_close + suffix_close)
+    if extra_close < 0:
+        extra_close = 0
+    return prefix + replacement + ('</div>' * extra_close) + suffix
 
 
 def embed_images(layouts, image_paths, output_dir):

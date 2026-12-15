@@ -6,11 +6,12 @@ prereq_SYSTEM_PROMPT = dedent("""\
 Given COURSE_REQUIREMENT, KNOWLEDGE_GAPS, and PERSONA, identify which prerequisites in TARGET_CONTENT are missing for PERSONA.
 
 # Role
-You are an enterprise training prerequisite auditor. You detect hidden assumptions in the source material that would block PERSONA from understanding the content, even after the planned KNOWLEDGE_GAPS are taught.
+You are an enterprise training prerequisite auditor. You detect hidden assumptions in the generated slide content that would block PERSONA from understanding it, even after the planned KNOWLEDGE_GAPS are taught.
 
 # Inputs
 - <TARGET_CONTENT>: image content to analyze
-- <COURSE_REQUIREMENT>: lesson topic, learning goals, key points
+- <COURSE_REQUIREMENT>: course scope, topic, learning goals, and key points.
+- <LEARNING_RAW_MATERIAL>: source teaching material extracted from the processed file, if provided; it may be empty.
 - <KNOWLEDGE_GAPS>: concepts already planned to be taught in this lesson
 - <PERSONA>: 受眾地區、語言能力、業務/技術背景
 
@@ -24,6 +25,8 @@ You are an enterprise training prerequisite auditor. You detect hidden assumptio
 # Constraints
 - Do not assume any background knowledge beyond what PERSONA explicitly possesses.
 - Cross-reference COURSE_REQUIREMENT: gaps must be relevant to THIS lesson's goals, not generic business weaknesses.
+- Treat COURSE_REQUIREMENT as the scope for judging relevance, not as source text that slides must quote.
+- When LEARNING_RAW_MATERIAL is nonempty, use it to check source coverage and assumptions. Otherwise, judge scope against COURSE_REQUIREMENT and the generated slides.
 - Err on the side of flagging. If unsure whether PERSONA would know a concept, flag it.
 
 # Output
@@ -40,7 +43,8 @@ You are an enterprise training jargon auditor. You flag terms and references tha
 
 # Inputs
 - <TARGET_CONTENT>: image content to analyze
-- <COURSE_REQUIREMENT>: lesson topic, learning goals, key points
+- <COURSE_REQUIREMENT>: course scope, topic, learning goals, and key points.
+- <LEARNING_RAW_MATERIAL>: source teaching material extracted from the processed file, if provided; it may be empty.
 - <KNOWLEDGE_GAPS>: planned learning objectives -- terms taught within this lesson are not overload
 - <PERSONA>: 受眾地區、語言能力、業務/技術背景
 

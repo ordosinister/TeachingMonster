@@ -66,6 +66,10 @@ class FeedbackTool(BaseTool):
                 "template": dedent("""
                     <SLIDE>: {user_query}
 
+                    <COURSE_REQUIREMENT>: {course_requirement}
+
+                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
+
                     <KNOWLEDGE_GAP>: {knowledge_gaps}
 
                     <TEACHING_ADJUSTMENTS>: {teaching_adjustments}
@@ -92,11 +96,13 @@ class FeedbackTool(BaseTool):
         request_id = runtime.context.request_id
         cache_key = runtime.context.cache_key
 
-        input_filename = os.path.join(get_project_dir(), "data", request_id, "input.json")
         target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
+        input_filename = os.path.join(target_dir, "input.json")
 
         with open(input_filename, "r", encoding="utf-8") as f:
-            course_requirement = json.load(f)["course_requirement"]
+            input_data = json.load(f)
+        course_requirement = input_data["course_requirement"]
+        learning_raw_material = input_data["learning_raw_material"]
 
         drafts = sorted(glob(f"{os.path.join(target_dir, 'draft')}/*.json"), key=os.path.getmtime)
 
@@ -113,6 +119,8 @@ class FeedbackTool(BaseTool):
 
         result = self.pipeline.invoke({
             "user_query": query,
+            "course_requirement": course_requirement,
+            "learning_raw_material": learning_raw_material,
             "knowledge_gaps": knowledge_gaps,
             "teaching_adjustments": teaching_adjustments,
             "persona": persona,
@@ -141,11 +149,13 @@ class FeedbackTool(BaseTool):
         request_id = runtime.context.request_id
         cache_key = runtime.context.cache_key
 
-        input_filename = os.path.join(get_project_dir(), "data", request_id, "input.json")
         target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
+        input_filename = os.path.join(target_dir, "input.json")
 
         with open(input_filename, "r", encoding="utf-8") as f:
-            course_requirement = json.load(f)["course_requirement"]
+            input_data = json.load(f)
+        course_requirement = input_data["course_requirement"]
+        learning_raw_material = input_data["learning_raw_material"]
 
         drafts = sorted(glob(f"{os.path.join(target_dir, 'draft')}/*.json"), key=os.path.getmtime)
 
@@ -158,6 +168,8 @@ class FeedbackTool(BaseTool):
 
         result = await self.pipeline.ainvoke({
             "user_query": query,
+            "course_requirement": course_requirement,
+            "learning_raw_material": learning_raw_material,
             "knowledge_gaps": knowledge_gaps,
             "teaching_adjustments": teaching_adjustments,
             "persona": persona,

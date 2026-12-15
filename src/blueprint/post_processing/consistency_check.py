@@ -12,14 +12,17 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("blueprint.consistency")
 
 
-def run_consistency_check(slide_output: LessonBlueprint, course_requirement: str,
+def run_consistency_check(slide_output: LessonBlueprint, course_requirement: str, persona: str,
+                          learning_raw_material: str,
                           pedagogical_state: StudentProfileInterpretation, target_dir: str,
                           env: str, output_filename: str) -> LessonBlueprint:
     """Run consistency audit and merge corrections into slides.
 
     Args:
         slide_output: The current LessonBlueprint image output.
-        course_requirement: The original course requirement string.
+        course_requirement: Course scope, topic, learning goals, and key points.
+        persona: Target audience description.
+        learning_raw_material: Processed source content used to ground lesson content.
         pedagogical_state: StudentProfileInterpretation from the background pipeline.
         target_dir: Directory to save audit artifacts.
         env: Environment key for MODEL_CONFIGURATIONS.
@@ -43,7 +46,8 @@ def run_consistency_check(slide_output: LessonBlueprint, course_requirement: str
     audit_result = audit_pipeline.invoke({
         "slides": slide_text,
         "course_requirement": course_requirement,
-        "persona": str(pedagogical_state),
+        "learning_raw_material": learning_raw_material,
+        "persona": persona,
         "adaptations": "\n".join(pedagogical_state.teaching_adjustments)
     })
 
@@ -66,7 +70,8 @@ def run_consistency_check(slide_output: LessonBlueprint, course_requirement: str
                 "draft": slide_output.model_dump_json(),
                 "audit": audit_result,
                 "course_requirement": course_requirement,
-                "persona": str(pedagogical_state),
+                "learning_raw_material": learning_raw_material,
+                "persona": persona,
             })
             break
         except OutputParserException:

@@ -96,12 +96,20 @@ class SlideAuditTool(BaseTool):
                     <TARGET_CONTENT>: {user_query}
 
                     <COURSE_REQUIREMENT>: {course_requirement}
+
+                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
                     
                     <KNOWLEDGE_GAPS> (learning objectives): {knowledge_gaps}
                     
                     <PERSONA>: {persona}
                 """),
-                "input_variable": ["user_query", "course_requirement", "knowledge_gaps", "persona"]
+                "input_variables": [
+                    "user_query",
+                    "course_requirement",
+                    "learning_raw_material",
+                    "knowledge_gaps",
+                    "persona",
+                ]
             }
         }
         prereq_pipeline = build_standard_chat_prompt_template(prereq_input) | llm | StrOutputParser()
@@ -113,6 +121,8 @@ class SlideAuditTool(BaseTool):
                     <TARGET_CONTENT>: {user_query}
 
                     <COURSE_REQUIREMENT>: {course_requirement}
+
+                    <LEARNING_RAW_MATERIAL>: {learning_raw_material}
                     
                     <PERSONA>: {persona}
                     
@@ -159,11 +169,13 @@ class SlideAuditTool(BaseTool):
         cache_key = runtime.context.cache_key
         persona = runtime.context.persona
 
-        input_filename = os.path.join(get_project_dir(), "data", request_id, "input.json")
         target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
+        input_filename = os.path.join(target_dir, "input.json")
 
         with open(input_filename, "r", encoding="utf-8") as f:
-            course_requirement = json.load(f)["course_requirement"]
+            input_data = json.load(f)
+        course_requirement = input_data["course_requirement"]
+        learning_raw_material = input_data["learning_raw_material"]
 
         drafts = sorted(glob(f"{os.path.join(target_dir, 'draft')}/*.json"), key=os.path.getmtime)
 
@@ -181,6 +193,7 @@ class SlideAuditTool(BaseTool):
         result = self.pipeline.invoke({
             "user_query": query,
             "course_requirement": course_requirement,
+            "learning_raw_material": learning_raw_material,
             "knowledge_gaps": knowledge_gaps,
             "persona": persona
         })
@@ -208,11 +221,13 @@ class SlideAuditTool(BaseTool):
         cache_key = runtime.context.cache_key
         persona = runtime.context.persona
 
-        input_filename = os.path.join(get_project_dir(), "data", request_id, "input.json")
         target_dir = os.path.join(get_project_dir(), "data", request_id, cache_key)
+        input_filename = os.path.join(target_dir, "input.json")
 
         with open(input_filename, "r", encoding="utf-8") as f:
-            course_requirement = json.load(f)["course_requirement"]
+            input_data = json.load(f)
+        course_requirement = input_data["course_requirement"]
+        learning_raw_material = input_data["learning_raw_material"]
 
         drafts = sorted(glob(f"{os.path.join(target_dir, 'draft')}/*.json"), key=os.path.getmtime)
 
@@ -224,6 +239,7 @@ class SlideAuditTool(BaseTool):
         result = await self.pipeline.ainvoke({
             "user_query": query,
             "course_requirement": course_requirement,
+            "learning_raw_material": learning_raw_material,
             "knowledge_gaps": knowledge_gaps,
             "persona": persona
         })

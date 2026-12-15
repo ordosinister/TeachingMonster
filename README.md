@@ -163,14 +163,22 @@ TeachingMonster 目前維護 **兩條獨立的工作流**，分別對應不同�
 | | **src/pipeline/run.py** | **src/sop_v2/run.py** |
 |---|---|---|
 | **中文定位** | 從零生成教學影片 | 將現有教材語音化 |
-| **輸入** | 課程需求文字 + 學生人物誌 | 現有 PDF 教材 |
+| **輸入** | 課程需求文字 + 學生人物誌 | PDF 路徑 + persona + language |
 | **內容來源** | AI 從零生成（Blueprint → 投影片內容 → 圖像） | 直接使用 PDF 既有內容 |
 | **圖片來源** | AI 生成（gpt-image-2 / sunburst） | PDF 轉 PNG（pymupdf） |
 | **TTS 語音** | gpt-4o-mini-tts（voice: marin） | gpt-4o-mini-tts（voice: marin） |
-| **字幕流程** | Whisper STT → LLM 校正（對齊 Ground Truth） | Whisper STT → LLM 校正（對齊 Ground Truth） |
+| **字幕流程** | faster-whisper STT → LLM 校正（對齊 Ground Truth） | faster-whisper STT → LLM 校正（對齊 Ground Truth） |
 | **渲染方式** | HTML Player + Playwright（投影片切換） | HTML Player + Playwright（投影片切換） |
-| **最終輸出** | output.mp4 + 每頁 HTML | output.mp4 + 每頁 HTML |
+| **最終輸出** | output.mp4 + 每頁 HTML | 複製至 `Internal Training with AI Project/<request_id>/<language>_<YYMMDD>.mp4` |
 | **適合場景** | 沒有現成教材，需要 AI 設計全新課程 | 已有 PDF 簡報，只需加上語音旁白與字幕 |
+
+SOP v2 CLI 範例：
+
+```powershell
+python -m src.sop_v2.run "data\Course\raw_data\training_261215.pdf" --persona "台灣新進員工" --language zh-tw
+```
+
+PDF 檔名需含唯一且有效的 `YYMMDD` 日期；`request_id` 取自 PDF 所在的節點資料夾（若 PDF 位於 `raw_data/`，則取其父節點名稱），`cache_key` 依 PDF 路徑、persona 和 language 產生。中間產物存於 `data/<request_id>/<cache_key>/`，避免不同文件、persona 或語言共用快取；完成的 MP4 複製至 `C:\Users\c2608001\OneDrive - ITG Electronics, Inc\Internal Training with AI Project\<request_id>\<language>_<YYMMDD>.mp4`。`language` 可用 `en`、`de`、`vi`、`zh-tw` 或 `zh-ch`；後兩者在 faster-whisper 轉錄時都映射為 `zh`。
 
 ### Workflow A: src/pipeline（從零生成）
 

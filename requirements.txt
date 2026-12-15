@@ -3,6 +3,7 @@ boto3
 fastapi
 flask
 flask-cors
+faster-whisper>=1.2.1
 ipykernel
 jupyter
 langchain
