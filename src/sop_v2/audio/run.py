@@ -16,9 +16,10 @@ from initialization import credential_init
 from model_orchestration import get_model_config
 from src.path.path_definition import get_project_dir
 from src.sop_v2.audio.generation_pipeline import create_pipeline
-from src.sop_v2.audio.correction_pipeline import create_pipeline as create_correction_pipeline
+from src.sop_v2.audio.correction_pipeline import (
+    create_pipeline as create_correction_pipeline,
+)
 from src.sop_v2.audio.structured_output import TTSScript, TTSScripts
-
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("Text to Speech")
@@ -31,6 +32,14 @@ WHISPER_LANGUAGE_CODES = {
     "zh-ch": "zh",
 }
 STT_MAX_CONCURRENT = 4
+
+TTS_LANGUAGE_INSTRUCTIONS = {
+    "en": "Speak fluent, natural English with clear pronunciation and a broadly neutral, professional accent. Use natural English stress and intonation. Keep names and technical terms accurate.",
+    "de": "Speak fluent, natural German with clear pronunciation and a standard, broadly neutral German accent. Use natural German stress, intonation, and pronunciation. Keep names and technical terms accurate.",
+    "vi": "Speak fluent, natural Vietnamese with clear pronunciation and a standard, broadly neutral Vietnamese accent. Use natural Vietnamese tones and phrasing. Keep names and technical terms accurate.",
+    "zh-tw": "Speak fluent Traditional Chinese as used in Taiwan, with standard Taiwanese Mandarin pronunciation and a natural Taiwanese accent. Use Taiwan workplace vocabulary and natural Mandarin tones. Avoid Mainland Chinese vocabulary and pronunciation.",
+    "zh-ch": "Speak fluent Simplified Chinese as used in mainland China, with standard Putonghua pronunciation and a natural, broadly neutral mainland accent. Use natural Mandarin tones and commonly used mainland terminology.",
+}
 
 
 credential_init()
@@ -46,39 +55,49 @@ def run_script(messages: List[HumanMessage], persona: str):
 
     pipeline = create_pipeline(model=model)
 
-    output = pipeline.invoke({"messages": messages,
-                              "persona": persona})
+    output = pipeline.invoke({"messages": messages, "persona": persona})
 
     return output
 
 
-async def process_tts_async(client, speech_file_path: str, text: str, semaphore: asyncio.Semaphore,
-                            instruction: str):
+async def process_tts_async(
+    client,
+    speech_file_path: str,
+    text: str,
+    semaphore: asyncio.Semaphore,
+    instruction: str,
+):
     async with semaphore:
         # Use slide_number for the filename as requested
         logger.info(f"Process {speech_file_path}")
-        while True:
-            try:
-                async with client.audio.speech.with_streaming_response.create(
-                    model="gpt-4o-mini-tts",
-                    voice="marin",
-                    instructions=instruction,
-                    input=text
-                ) as response:
-                    await response.stream_to_file(speech_file_path)
-
-                break
-            except Exception as e:
-                logger.info(f"Error processing audio {speech_file_path}, retrying... {e}")
-                await asyncio.sleep(5)
+        try:
+            async with client.audio.speech.with_streaming_response.create(
+                model="gpt-4o-mini-tts",
+                voice="marin",
+                instructions=instruction,
+                input=text,
+            ) as response:
+                await response.stream_to_file(speech_file_path)
+        except Exception:
+            logger.exception(
+                "TTS failed for %s; stopping the pipeline", speech_file_path
+            )
+            raise
 
         audio = MP3(speech_file_path)
         duration = audio.info.length
-        logger.info(f"Processed audio {speech_file_path}, duration: {duration:.2f} seconds")
+        logger.info(
+            f"Processed audio {speech_file_path}, duration: {duration:.2f} seconds"
+        )
 
 
-async def process_concurrent(client, scripts: List[TTSScript], output_dir: str, instruction: str,
-                             max_concurrent: int = 4):
+async def process_concurrent(
+    client,
+    scripts: List[TTSScript],
+    output_dir: str,
+    instruction: str,
+    max_concurrent: int = 4,
+):
     # Updated folder path to be under TeachingMonster/data/image
     semaphore = asyncio.Semaphore(max_concurrent)
     tasks = []
@@ -92,10 +111,13 @@ async def process_concurrent(client, scripts: List[TTSScript], output_dir: str, 
             continue
 
         if text and slide_number is not None:
-            tasks.append(process_tts_async(client, speech_file_path, text, semaphore, instruction))
+            tasks.append(
+                process_tts_async(
+                    client, speech_file_path, text, semaphore, instruction
+                )
+            )
 
     await asyncio.gather(*tasks)
-
 
 
 def _pdf_pages_to_images(pdf_filename: str, output_dir: str, dpi: int = 200):
@@ -169,24 +191,28 @@ def main(
         supported = ", ".join(WHISPER_LANGUAGE_CODES)
         raise ValueError(f"Unsupported language {language!r}. Choose from: {supported}")
 
-    instruction = dedent("""
-    **Voice Affect:** Clear, warm, confident, and approachable. Speak with the natural voice of an experienced Taiwanese corporate training instructor. Maintain a pleasant, reassuring, and professional vocal presence. Use natural variations in pitch and tone to keep the narration engaging without sounding overly animated or theatrical.
+    language = language.lower()
+    language_instruction = TTS_LANGUAGE_INSTRUCTIONS.get(language)
+    if language_instruction is None:
+        supported = ", ".join(TTS_LANGUAGE_INSTRUCTIONS)
+        raise ValueError(f"Unsupported language {language!r}. Choose from: {supported}")
 
-**Tone:** Warm, professional, informative, and supportive. Sound like a senior training instructor guiding Taiwanese professionals through structured learning material. Maintain a balance between expertise and approachability. Convey genuine enthusiasm for the subject while avoiding exaggerated excitement, excessive formality, or an artificial presentation style.
+    instruction = dedent(f"""
+    **Language and pronunciation:** {language_instruction}
 
-**Pacing:** Measured, smooth, and natural. Speak at a comfortable pace that allows Taiwanese Mandarin listeners to follow and understand the material easily. Slow down slightly when introducing new concepts, explaining technical terminology, or discussing important details. Use a moderately brisk pace when reviewing familiar information, explaining procedures, or transitioning between topics. Avoid speaking too quickly or compressing syllables.
+**Voice Affect:** Clear, warm, confident, and approachable. Speak with the natural voice of an experienced corporate training instructor. Maintain a pleasant, reassuring, and professional vocal presence. Use natural variations in pitch and tone to keep the narration engaging without sounding overly animated or theatrical.
+
+**Tone:** Warm, professional, informative, and supportive. Sound like a senior training instructor guiding adult professionals through structured learning material. Maintain a balance between expertise and approachability. Convey enthusiasm for the subject while avoiding exaggerated excitement, excessive formality, or an artificial presentation style.
+
+**Pacing:** Measured, smooth, and natural. Speak at a comfortable pace that allows listeners to follow and understand the material easily. Slow down slightly when introducing new concepts, explaining technical terminology, or discussing important details. Use a moderately brisk pace when reviewing familiar information, explaining procedures, or transitioning between topics. Avoid speaking too quickly or compressing syllables.
 
 **Emotion:** Calm, confident, patient, and encouraging. Convey the experience and reliability of a knowledgeable training instructor. Maintain a positive and supportive attitude that helps learners feel comfortable, engaged, and confident in understanding the material. Avoid exaggerated emotional expressions or forced enthusiasm.
 
-**Personality:** Friendly, articulate, knowledgeable, and trustworthy. Sound like an experienced Taiwanese corporate educator who explains complex topics in a clear and accessible manner. Be approachable without becoming overly casual. Communicate with the natural confidence of a professional colleague guiding adult learners through workplace training. Avoid sounding robotic, excessively scripted, or like a formal news broadcaster.
+**Personality:** Friendly, articulate, knowledgeable, and trustworthy. Sound like an experienced corporate educator who explains complex topics in a clear and accessible manner. Be approachable without becoming overly casual. Communicate with the natural confidence of a professional colleague guiding adult learners through workplace training. Avoid sounding robotic, excessively scripted, or like a formal news broadcaster.
 
 **Pauses:** Use natural and purposeful pauses between sentences, key concepts, instructional steps, and major sections. Allow slightly longer pauses after important explanations, unfamiliar terminology, or complex information so learners have sufficient time to process what they hear. Use shorter pauses during continuous explanations to maintain a smooth and coherent flow. Avoid unnecessary dramatic pauses.
 
-**Accent:** Speak fluent, standard Taiwan Mandarin (Taiwanese Mandarin) with a natural and neutral Taiwanese accent. Use authentic Taiwanese Mandarin speech characteristics throughout the narration. Avoid Beijing-style pronunciation, exaggerated retroflexion, or strongly regional mainland Chinese accents. Maintain a consistent Taiwanese Mandarin accent from beginning to end.
-
-**Pronunciation:** Follow standard Taiwanese Mandarin pronunciation and articulation. Use natural Taiwanese Mandarin vowel and consonant sounds, with relatively light retroflexion characteristic of standard Taiwan Mandarin. Maintain accurate Mandarin tones, clear syllable articulation, and natural sentence-level intonation. Pronounce technical terminology, English loanwords, abbreviations, and professional vocabulary clearly and consistently. Avoid unnatural pronunciation, excessive emphasis, or exaggerated enunciation.
-
-**Vocabulary:** Use Traditional Chinese (Taiwan) vocabulary, expressions, and linguistic conventions. Prefer terminology commonly used in Taiwanese workplaces, corporate training materials, and professional communication. Use natural Taiwanese expressions rather than Mainland Chinese vocabulary or regional expressions. Maintain consistent terminology throughout the narration. Avoid slang, internet expressions, colloquialisms, and overly literary language. When explaining technical concepts, prioritize clarity, precision, and accessibility for Taiwanese adult learners.
+**Pronunciation:** Pronounce names, abbreviations, and professional terminology clearly and consistently. Preserve the meaning of the script, and do not translate or omit content unless needed for natural spoken delivery.
     """)
 
     # Extract PDF pages to images if a PDF file is provided
@@ -206,7 +232,7 @@ def main(
         with open(filename, "r", encoding="utf-8") as f:
             scripts = TTSScripts.model_validate_json(f.read())
 
-    client = AsyncOpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
+    client = AsyncOpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
     output_dir = os.path.join(source_dir, "audio")
 
@@ -214,7 +240,11 @@ def main(
         os.makedirs(output_dir)
 
     logger.info("Generating %d audio tracks in %s", len(scripts.scripts), output_dir)
-    asyncio.run(process_concurrent(client, scripts.scripts, output_dir, instruction, max_concurrent=4))
+    asyncio.run(
+        process_concurrent(
+            client, scripts.scripts, output_dir, instruction, max_concurrent=4
+        )
+    )
     logger.info("TTS generation complete")
 
     # --- SST + Correction + Subtitle Generation ---
@@ -241,13 +271,13 @@ def main(
     pending_slides = []
     for slide_number, script in enumerate(scripts.scripts, start=1):
         speech_file_path = os.path.join(output_dir, f"slide_{slide_number}_audio.mp3")
-        subtitle_path = os.path.join(subtitle_directory, f"slide_{slide_number}_subtitles.json")
+        subtitle_path = os.path.join(
+            subtitle_directory, f"slide_{slide_number}_subtitles.json"
+        )
         if os.path.isfile(subtitle_path):
             logger.info("Subtitle title file %s is already available", subtitle_path)
             continue
-        pending_slides.append(
-            (slide_number, script, speech_file_path, subtitle_path)
-        )
+        pending_slides.append((slide_number, script, speech_file_path, subtitle_path))
 
     logger.info(
         "Transcribing %d slides with concurrency limit %d",
@@ -275,14 +305,21 @@ def main(
         ground_truth = script
 
         logger.info("Running correction for slide %d", slide_number)
-        corrected = correction_pipeline.invoke({
-            "ground_truth": ground_truth,
-            "stt_segments": stt_segments_str,
-        })
+        corrected = correction_pipeline.invoke(
+            {
+                "ground_truth": ground_truth,
+                "stt_segments": stt_segments_str,
+            }
+        )
 
         # Save corrected subtitles
         with open(subtitle_path, "w", encoding="utf-8") as f:
             f.write(corrected.model_dump_json(indent=2))
-        logger.info("Slide %d corrected: %d segments saved to %s", slide_number, len(corrected.segments), subtitle_path)
+        logger.info(
+            "Slide %d corrected: %d segments saved to %s",
+            slide_number,
+            len(corrected.segments),
+            subtitle_path,
+        )
 
     logger.info("STT + correction complete for all slides")

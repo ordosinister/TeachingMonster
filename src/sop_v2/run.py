@@ -43,7 +43,9 @@ def _request_id_from_pdf(pdf_path: Path) -> str:
 def main(pdf_path: str | Path, persona: str, language: str) -> str:
     pdf_path = Path(pdf_path).expanduser().resolve()
     if pdf_path.suffix.lower() != ".pdf":
-        raise ValueError(f"{pdf_path.suffix or '(no extension)'} format is not supported")
+        raise ValueError(
+            f"{pdf_path.suffix or '(no extension)'} format is not supported"
+        )
     if not pdf_path.is_file():
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
     if language.lower() not in run_audio.WHISPER_LANGUAGE_CODES:
@@ -51,7 +53,7 @@ def main(pdf_path: str | Path, persona: str, language: str) -> str:
         raise ValueError(f"Unsupported language {language!r}. Choose from: {supported}")
     language = language.lower()
 
-    date_code = _date_code_from_pdf(pdf_path)
+    _date_code_from_pdf(pdf_path)
     request_id = _request_id_from_pdf(pdf_path)
     cache_key = hashlib.sha256(
         f"{pdf_path}::{persona}::{language}".encode("utf-8")
@@ -92,7 +94,7 @@ def main(pdf_path: str | Path, persona: str, language: str) -> str:
         / request_id
     )
     destination_dir.mkdir(parents=True, exist_ok=True)
-    destination_file = destination_dir / f"{language}_{date_code}.mp4"
+    destination_file = destination_dir / f"{pdf_path.stem}.mp4"
     shutil.copy2(final_video_path, destination_file)
     logger.info("Copied generated video to %s", destination_file)
     return str(destination_file)
@@ -107,9 +109,7 @@ if __name__ == "__main__":
         type=Path,
         help="Source PDF path; its name must contain YYMMDD",
     )
-    parser.add_argument(
-        "--persona", required=True, help="Target audience description"
-    )
+    parser.add_argument("--persona", required=True, help="Target audience description")
     parser.add_argument(
         "--language",
         required=True,
