@@ -20,6 +20,7 @@
 - [Pedagogical Design / 教學設計](#pedagogical-design--教學設計)
 - [Third-Party API Services / 第三方 API 服務](#third-party-api-services--第三方-api-服務)
 - [API Reference / API 參考](#api-reference--api-參考)
+- [SOP2 Desktop Interface / SOP2 桌面介面](#sop2-desktop-interface--sop2-桌面介面)
 - [Setup & Deployment / 環境安裝與部署](#setup--deployment--環境安裝與部署)
 - [Exposing the Service / 公開服務](#exposing-the-service--公開服務)
 - [Data Flow / 資料流](#data-flow--資料流)
@@ -351,6 +352,16 @@ curl -X POST "http://localhost:8000/v1/dev/video/generate" \
 ```
 
 ---
+
+## SOP2 Desktop Interface / SOP2 桌面介面
+
+Launch the SOP2 desktop interface from the repository root:
+
+```powershell
+python -m src.sop_v2.interface
+```
+
+選擇一個資料夾後，介面會遞迴搜尋其中的 PDF。選擇要處理的 PDF、旁白語言並輸入 persona，按下「開始執行」即可啟動 SOP2；執行中的 `INFO` 日誌會顯示在視窗下方。成功輸出的影片仍依 SOP2 設定複製到共用訓練影片資料夾。
 
 ## Setup & Deployment / 環境安裝與部署
 

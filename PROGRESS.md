@@ -25,6 +25,7 @@
 - [x] faster-whisper 模型快取目錄加入 `.gitignore`。
 - [x] `src/sop_v2/run.py` 接收 PDF、persona、language 參數；按 PDF 路徑、persona 與 language 隔離快取，並將影片複製到共用訓練影片目錄。
 - [x] SOP2 TTS 失敗時立即中止；旁白指示依 `en`、`de`、`vi`、`zh-tw`、`zh-ch` 選擇對應語言與口音模板；輸出影片沿用 PDF stem 命名。
+- [x] 新增 SOP2 桌面介面：選擇資料夾後列出 PDF、選擇旁白語言、輸入 persona、執行流程並在視窗內查看日誌。
 
 ### 2026-12-15 Blueprint 輸入資料流統一
 - [x] CLI 將 `course_requirement` 與 `persona` 設為必填參數，從 `processed_file.results` 組合 `learning_raw_material`。
